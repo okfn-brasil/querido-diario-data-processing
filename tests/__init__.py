@@ -19,6 +19,7 @@ from .postgresql import (
     PostgreSQLConnectionTests,
     PostgreSQLTests,
 )
+from .segmentation_tests import SigpubSegmentationTests
 from .text_extraction_task_tests import TextExtractionTaskTests
 from .text_extraction_tests import (
     ApacheTikaTextExtractorTest,
@@ -38,6 +39,7 @@ __all__ = [
     "OpensearchIntegrationTests",
     "PostgreSQLConnectionTests",
     "PostgreSQLTests",
+    "SigpubSegmentationTests",
     "StorageInterfaceCreationTests",
     "TextExtractionTaskTests",
     "unittest",

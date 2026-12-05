@@ -40,6 +40,11 @@ def get_segmenter(
 
     territory_to_segmenter_class = {
         "2700000": "ALAssociacaoMunicipiosSegmenter",
+        "3100000": "MGAssociacaoMunicipiosSegmenter",
+        "3300000": "RJAssociacaoMunicipiosSegmenter",
+        "3500000": "SPAssociacaoMunicipiosSegmenter",
+        "4100000": "PRAssociacaoMunicipiosSegmenter",
+        "4300000": "RSAssociacaoMunicipiosSegmenter",
     }
 
     if territory_id not in _segmenter_instances:
