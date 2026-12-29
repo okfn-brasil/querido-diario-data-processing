@@ -32,11 +32,11 @@ services:
       - opensearch_data:/usr/share/opensearch/data
 
   minio:
-    image: quay.io/minio/minio:RELEASE.2025-09-07T16-13-09Z
-    command: minio server /data
+    image: docker.io/bitnamilegacy/minio:2025.7.23
     environment:
-      MINIO_ACCESS_KEY: ${STORAGE_ACCESS_KEY:-minio-access-key}
-      MINIO_SECRET_KEY: ${STORAGE_ACCESS_SECRET:-minio-secret-key}
+      MINIO_ROOT_USER: ${STORAGE_ACCESS_KEY:-minio-access-key}
+      MINIO_ROOT_PASSWORD: ${STORAGE_ACCESS_SECRET:-minio-secret-key}
+      # The image creates the bucket on startup
       MINIO_DEFAULT_BUCKETS: ${STORAGE_BUCKET:-queridodiariobucket}:public
     ports:
       - "${STORAGE_PORT:-9000}:9000"
@@ -46,7 +46,7 @@ services:
       timeout: 10s
       retries: 3
     volumes:
-      - minio_data:/data
+      - minio_data:/bitnami/minio/data
 
   apache-tika:
     build:
@@ -94,19 +94,6 @@ services:
       - default
 
   # Bootstrap
-
-  # Create bucket on minio. Run once.
-  minio-createbucket:
-    image: quay.io/minio/mc:RELEASE.2025-03-12T17-29-24Z
-    depends_on:
-      - minio
-    restart: on-failure
-    entrypoint: >
-      /bin/sh -c "
-      sleep 5;
-      /usr/bin/mc mb queridodiariobucket;
-      exit 0;
-      "
 
   # Create OpenSearch index. Run once.
   opensearch-init:
