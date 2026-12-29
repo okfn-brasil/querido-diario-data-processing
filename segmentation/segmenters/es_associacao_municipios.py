@@ -45,8 +45,9 @@ class ESAssociacaoMunicipiosSegmenter(AssociationSegmenter):
         re.VERBOSE,
     )
     RE_PAGE_NUMBER = re.compile(r"\d{1,4}")
-    # Às vezes o protocolo fica na mesma linha da assinatura
-    RE_ACT_END = re.compile(r"(?:.*\s)?Protocolo \d+")
+    # Às vezes o protocolo fica na mesma linha da assinatura. O número do diário é
+    # longo, o que o separa dos protocolos citados nos atos
+    RE_ACT_END = re.compile(r"(?:.*\s)?Protocolo \d{6,}")
     RE_SIGNATURE = re.compile(r"Assinado digitalmente pelo DIO.*")
     # Tipo do ato: linha curta, iniciada por maiúscula, sem números nem pontuação
     RE_ACT_TYPE = re.compile(r"[A-ZÀ-Ú][a-zà-ú]+(?:[ /-][A-Za-zÀ-ú/]+){0,6}")
@@ -97,6 +98,8 @@ class ESAssociacaoMunicipiosSegmenter(AssociationSegmenter):
         Returns a list of dicts with the gazettes metadata
         """
         territory_to_text_map = self.split_text_by_territory(gazette["source_text"])
+        if not territory_to_text_map:
+            logging.warning(f"No city found in {gazette['file_path']}")
         return [
             self.build_segment(territory_slug, segment_text, gazette).__dict__
             for territory_slug, segment_text in territory_to_text_map.items()
@@ -107,9 +110,18 @@ class ESAssociacaoMunicipiosSegmenter(AssociationSegmenter):
         Segment a association text by territory
         and returns a dict with the territory name and the text segment
         """
-        lines = self._remove_pdf_bookmarks(text.splitlines())
+        lines = text.splitlines()
+        if self._is_old_layout(lines):
+            lines = self._remove_pdf_bookmarks(lines, self.RE_SIGNATURE)
+            marks = self._find_old_layout_marks(lines)
+        else:
+            lines = self._remove_pdf_bookmarks(
+                lines, self.RE_ACT_END, self.RE_SIGNATURE
+            )
+            marks = self._find_marks(lines)
+
         territory_to_lines: Dict[str, List[str]] = {}
-        for territory_slug, start, end in self._find_blocks(lines):
+        for territory_slug, start, end in self._get_blocks(marks, len(lines)):
             territory_to_lines.setdefault(territory_slug, []).extend(lines[start:end])
 
         return {
@@ -137,43 +149,61 @@ class ESAssociacaoMunicipiosSegmenter(AssociationSegmenter):
             }
         )
 
-    def _find_blocks(self, lines: List[str]) -> Iterator[Tuple[str, int, int]]:
+    def _get_blocks(
+        self, marks: Iterator[Tuple[int, Optional[str]]], end: int
+    ) -> Iterator[Tuple[str, int, int]]:
         """
         Yields (territory slug, first line, line after the last) for each stretch
         of the gazette that belongs to a single city
         """
         current: Optional[Tuple[str, int]] = None
-        for index, territory_slug in self._find_marks(lines):
+        for index, territory_slug in marks:
             if current:
                 yield (*current, index)
             current = (territory_slug, index) if territory_slug else None
         if current:
-            yield (*current, len(lines))
+            yield (*current, end)
+
+    def _is_old_layout(self, lines: List[str]) -> bool:
+        filled = self._get_filled_lines(lines)
+        return any(
+            line == self.OLD_LAYOUT_SITE
+            and self.RE_OLD_PAGE_NUMBER.fullmatch(following)
+            for (_, line), (_, following) in zip(filled, filled[1:])
+        )
+
+    def _find_old_layout_marks(self, lines: List[str]) -> Iterator[Tuple[int, str]]:
+        """
+        Yields (line index, territory slug) where a city starts
+        """
+        filled = self._get_filled_lines(lines)
+        slugs = self._get_slugs_by_name_key()
+
+        for (_, previous), (index, line) in zip(filled, filled[1:]):
+            territory_slug = slugs.get(self._get_name_key(line))
+            if territory_slug and self.RE_OLD_PAGE_NUMBER.fullmatch(previous):
+                yield index, territory_slug
 
     def _find_marks(self, lines: List[str]) -> Iterator[Tuple[int, Optional[str]]]:
         """
         Yields (line index, territory slug) where a city starts and
-        (line index, None) where a section without cities starts
+        (line index, None) where a section starts
         """
-        filled = [(i, line.strip()) for i, line in enumerate(lines) if line.strip()]
-        is_old_layout = any(line == self.OLD_LAYOUT_SITE for _, line in filled)
+        filled = self._get_filled_lines(lines)
         slugs = self._get_slugs_by_name_key()
-        inside_cities = is_old_layout
+        sections = self.CITY_SECTIONS | self.OTHER_SECTIONS
+        inside_cities = False
 
         for position, (index, line) in enumerate(filled):
             previous = filled[position - 1][1] if position else ""
             following = filled[position + 1][1] if position + 1 < len(filled) else ""
+            if self.RE_PAGE_NUMBER.fullmatch(previous) and position > 1:
+                # Número da página, se o que vem antes dele também for uma marca
+                previous = filled[position - 2][1]
 
             territory_slug = slugs.get(self._get_name_key(line))
 
-            if is_old_layout:
-                if territory_slug and self.RE_OLD_PAGE_NUMBER.fullmatch(previous):
-                    yield index, territory_slug
-                continue
-
-            if line in self.OTHER_SECTIONS or (
-                line in self.CITY_SECTIONS and self._is_boundary(previous)
-            ):
+            if line in sections and self._is_boundary(previous):
                 inside_cities = line in self.CITY_SECTIONS
                 yield index, None
                 continue
@@ -194,15 +224,18 @@ class ESAssociacaoMunicipiosSegmenter(AssociationSegmenter):
             if is_title:
                 yield index, territory_slug
 
-    def _remove_pdf_bookmarks(self, lines: List[str]) -> List[str]:
+    def _remove_pdf_bookmarks(
+        self, lines: List[str], *last_line_patterns: re.Pattern
+    ) -> List[str]:
         """
         O Tika põe os marcadores do PDF no fim do texto. Em algumas edições eles
         repetem o sumário, com os nomes das seções, dos municípios e dos tipos de
-        ato, e seriam lidos como publicações sem conteúdo.
+        ato, e seriam lidos como publicações sem conteúdo. Corta depois da última
+        linha que só o diário escreve
         """
         for index in range(len(lines) - 1, -1, -1):
             line = lines[index].strip()
-            if self.RE_ACT_END.fullmatch(line) or self.RE_SIGNATURE.fullmatch(line):
+            if any(pattern.fullmatch(line) for pattern in last_line_patterns):
                 return lines[: index + 1]
         return lines
 
@@ -223,9 +256,12 @@ class ESAssociacaoMunicipiosSegmenter(AssociationSegmenter):
         """
         rest, parts = self.RE_PAGE_HEADER_PART.subn("", line)
         rest = rest.strip()
-        return (parts > 0 and not rest) or (
-            self.RE_PAGE_NUMBER.fullmatch(rest) is not None
+        return parts > 0 and (
+            not rest or self.RE_PAGE_NUMBER.fullmatch(rest) is not None
         )
+
+    def _get_filled_lines(self, lines: List[str]) -> List[Tuple[int, str]]:
+        return [(i, line.strip()) for i, line in enumerate(lines) if line.strip()]
 
     def _get_slugs_by_name_key(self) -> Dict[str, str]:
         return {

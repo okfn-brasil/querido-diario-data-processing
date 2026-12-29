@@ -2,6 +2,7 @@ from datetime import date, datetime
 from time import perf_counter
 from unittest import TestCase
 
+import tasks.utils.territories as territories_utils
 from segmentation.segmenters import ESAssociacaoMunicipiosSegmenter
 from tasks.utils import get_territory_slug
 
@@ -115,6 +116,8 @@ PORTARIA FICTÍCIA Nº 3
 
 class ESAssociacaoMunicipiosSegmenterTests(TestCase):
     def setUp(self):
+        territories_utils._territory_slug_to_data_map = {}
+        self.addCleanup(territories_utils._territory_slug_to_data_map.clear)
         self.segmenter = ESAssociacaoMunicipiosSegmenter(TERRITORIES)
 
     def split(self, text):
@@ -189,12 +192,44 @@ class ESAssociacaoMunicipiosSegmenterTests(TestCase):
 
         self.assertIn("CONTRATO 8", self.split(text)["Afonso Cláudio"])
 
+    def test_lines_that_repeat_marks_of_the_gazette_inside_an_act(self):
+        """O ato segue inteiro com a cidade dele, e as outras não se perdem"""
+        expected = set(self.split(CURRENT_LAYOUT))
+        for lines in (
+            "Edital disponível em\nwww.diariomunicipal.es.gov.br",
+            "Órgãos atendidos:\nConsórcios Intermunicipais",
+            "Órgãos atendidos:\nEntidades Municipais",
+            "12\nViana\nMaria Fictícia",
+            "Processo Protocolo 123\nViana",
+        ):
+            with self.subTest(lines):
+                act = f"DECRETO FICTÍCIO Nº 1\n{lines}\nfim do decreto"
+                segments = self.split(
+                    CURRENT_LAYOUT.replace("DECRETO FICTÍCIO Nº 1", act)
+                )
+
+                self.assertEqual(expected, set(segments))
+                self.assertIn(act, segments["Afonso Cláudio"])
+
+    def test_page_number_between_the_page_header_and_the_city(self):
+        text = CURRENT_LAYOUT.replace(
+            "Protocolo 1000001\n\nCastelo\nPortaria",
+            "quarta-feira, 11 de Novembro de 2026\n2\nCastelo\nTipo de Ato Novo",
+        )
+
+        self.assertIn("PORTARIA FICTÍCIA Nº 2", self.split(text)["Castelo"])
+
     def test_ignores_the_pdf_bookmarks_that_tika_adds_to_the_end(self):
         bookmarks = "Atos\nPrefeituras\nCastelo\nPortaria\nAracruz\nLei\n_Hlk1\n"
 
         self.assertEqual(
             self.split(CURRENT_LAYOUT), self.split(f"{CURRENT_LAYOUT}\n{bookmarks}")
         )
+
+    def test_ignores_the_pdf_bookmarks_of_the_old_layout(self):
+        text = f"{OLD_LAYOUT}Assinado digitalmente pelo DIO - DEPARTAMENTO\n"
+
+        self.assertEqual(self.split(text), self.split(f"{text}_GoBack\n_Hlk1\n"))
 
     def test_old_layout(self):
         segments = self.split(OLD_LAYOUT)
@@ -204,9 +239,21 @@ class ESAssociacaoMunicipiosSegmenterTests(TestCase):
         self.assertNotIn("ATA FICTÍCIA", segments["Afonso Cláudio"])
         self.assertIn("PORTARIA FICTÍCIA Nº 3", segments["Viana"])
 
+    def test_old_layout_with_a_protocol_number_inside_an_act(self):
+        text = OLD_LAYOUT.replace("Município de\n", "Protocolo 1000009\nMunicípio de\n")
+
+        self.assertIn("PORTARIA FICTÍCIA Nº 3", self.split(text)["Viana"])
+
     def test_text_without_cities(self):
-        self.assertEqual({}, self.split(""))
-        self.assertEqual({}, self.split("SUPLEMENTO\nCastelo\nProtocolo 1\n"))
+        for text in ("", "SUPLEMENTO\nCastelo\nProtocolo 1000001\n"):
+            with self.subTest(text), self.assertLogs(level="WARNING") as logs:
+                gazette = {
+                    "source_text": text,
+                    "file_path": "3200000/2026-11-11/edicao",
+                }
+
+                self.assertEqual([], self.segmenter.get_gazette_segments(gazette))
+                self.assertIn("3200000/2026-11-11/edicao", logs.output[0])
 
     def test_segment_metadata(self):
         gazette = {
