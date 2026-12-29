@@ -4,6 +4,7 @@ from .digital_ocean_spaces import (
     DigitalOceanSpacesIntegrationTests,
     StorageInterfaceCreationTests,
 )
+from .es_segmenter_tests import ESAssociacaoMunicipiosSegmenterTests
 from .list_gazettes_pagination_tests import (
     GazettesListingPaginationTests,
     GazettesListingRegressionTests,
@@ -29,6 +30,7 @@ __all__ = [
     "ApacheTikaTextExtractorTest",
     "CreationDatabaseInterfaceFunctionTests",
     "DigitalOceanSpacesIntegrationTests",
+    "ESAssociacaoMunicipiosSegmenterTests",
     "FactoryMethodApacheTikaTest",
     "GazettesListingPaginationTests",
     "GazettesListingRegressionTests",
