@@ -201,6 +201,7 @@ class ESAssociacaoMunicipiosSegmenterTests(TestCase):
             "Órgãos atendidos:\nEntidades Municipais",
             "12\nViana\nMaria Fictícia",
             "Processo Protocolo 123\nViana",
+            "Processo Protocolo 2026001234\nViana",
         ):
             with self.subTest(lines):
                 act = f"DECRETO FICTÍCIO Nº 1\n{lines}\nfim do decreto"

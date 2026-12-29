@@ -45,9 +45,9 @@ class ESAssociacaoMunicipiosSegmenter(AssociationSegmenter):
         re.VERBOSE,
     )
     RE_PAGE_NUMBER = re.compile(r"\d{1,4}")
-    # Às vezes o protocolo fica na mesma linha da assinatura. O número do diário é
-    # longo, o que o separa dos protocolos citados nos atos
-    RE_ACT_END = re.compile(r"(?:.*\s)?Protocolo \d{6,}")
+    # Às vezes o protocolo fica na mesma linha da assinatura. O número do diário tem 6
+    # ou 7 dígitos, o que o separa de protocolos citados nos atos
+    RE_ACT_END = re.compile(r"(?:.*\s)?Protocolo \d{6,7}")
     RE_SIGNATURE = re.compile(r"Assinado digitalmente pelo DIO.*")
     # Tipo do ato: linha curta, iniciada por maiúscula, sem números nem pontuação
     RE_ACT_TYPE = re.compile(r"[A-ZÀ-Ú][a-zà-ú]+(?:[ /-][A-Za-zÀ-ú/]+){0,6}")
