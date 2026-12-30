@@ -79,8 +79,9 @@ class ALAssociacaoMunicipiosSegmenter(AssociationSegmenter):
     def _normalize_territory_name(self, territory_name: str) -> str:
         clean_name = territory_name.strip().replace("\n", "")
         # Alguns nomes de municípios possuem um /AL no final, exemplo: Viçosa no diário 2022-01-17, ato 8496EC0A. Para evitar erros como "vicosa-/al-secretaria-municipal...", a linha seguir remove isso.
+        # Também cobre "/ AL.", com espaço depois da barra, como em Barra de São Miguel no diário 2023-12-14, ato AB3183D9.
         clean_name = re.sub(
-            r"\s*(\/AL.*|GABINETE DO PREFEITO.*|PODER.*|http.*|PORTARIA.*|Extrato.*|ATA DE.*|SECRETARIA.*|Fundo.*|SETOR.*|ERRATA.*|- AL.*|GABINETE.*|EXTRATO.*|SÚMULA.*|RATIFICAÇÃO.*)",
+            r"\s*(\/\s*AL.*|GABINETE DO PREFEITO.*|PODER.*|http.*|PORTARIA.*|Extrato.*|ATA DE.*|SECRETARIA.*|Fundo.*|SETOR.*|ERRATA.*|- AL.*|GABINETE.*|EXTRATO.*|SÚMULA.*|RATIFICAÇÃO.*)",
             "",
             clean_name,
         )
