@@ -1,5 +1,6 @@
 import unittest
 
+from .al_associacao_municipios_tests import ALAssociacaoMunicipiosSegmenterTests
 from .digital_ocean_spaces import (
     DigitalOceanSpacesIntegrationTests,
     StorageInterfaceCreationTests,
@@ -26,6 +27,7 @@ from .text_extraction_tests import (
 )
 
 __all__ = [
+    "ALAssociacaoMunicipiosSegmenterTests",
     "ApacheTikaTextExtractorTest",
     "CreationDatabaseInterfaceFunctionTests",
     "DigitalOceanSpacesIntegrationTests",
